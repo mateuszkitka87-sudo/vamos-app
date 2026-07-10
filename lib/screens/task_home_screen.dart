@@ -68,7 +68,7 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
 
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
+              color: Colors.black.withValues(alpha: 0.04),
               blurRadius: 8,
               offset: const Offset(0, -2),
             ),
@@ -721,7 +721,7 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                                         height: 34,
 
                                         decoration: BoxDecoration(
-                                          color: Colors.grey.withOpacity(0.10),
+                                          color: Colors.grey.withValues(alpha: 0.10),
 
                                           shape: BoxShape.circle,
                                         ),
@@ -834,7 +834,7 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                                         height: 28,
 
                                         decoration: BoxDecoration(
-                                          color: Colors.grey.withOpacity(0.08),
+                                          color: Colors.grey.withValues(alpha: 0.08),
 
                                           borderRadius: BorderRadius.circular(
                                             10,
