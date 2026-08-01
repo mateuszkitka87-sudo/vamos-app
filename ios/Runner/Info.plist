@@ -49,6 +49,10 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Potrzebujemy dostępu do aparatu, aby dodać zdjęcie do zadania.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Potrzebujemy dostępu do galerii, aby dodać zdjęcie do zadania.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

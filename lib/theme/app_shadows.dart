@@ -9,11 +9,27 @@ class AppShadows {
     ),
   ];
 
+  static List<BoxShadow> sm = [
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.04),
+      blurRadius: 10,
+      offset: const Offset(0, 3),
+    ),
+  ];
+
   static List<BoxShadow> button = [
     BoxShadow(
       color: Colors.black.withValues(alpha: 0.10),
       blurRadius: 24,
       offset: const Offset(0, 8),
+    ),
+  ];
+
+  static List<BoxShadow> elevated = [
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.08),
+      blurRadius: 12,
+      offset: const Offset(0, 4),
     ),
   ];
 }
