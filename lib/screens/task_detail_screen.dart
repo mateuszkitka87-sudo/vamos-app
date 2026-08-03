@@ -131,7 +131,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final String? result = await Navigator.push<String>(
       context,
       MaterialPageRoute(
-        builder: (_) => CategoryScreen(selectedCategory: category),
+        builder: (_) => CategoryScreen(
+          selectedCategory: category.trim().isEmpty ? null : category,
+        ),
       ),
     );
 
@@ -341,7 +343,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         normalized == '–' ||
         normalized == '-' ||
         normalized == 'brak' ||
-        normalized == 'none') {
+        normalized == 'none' ||
+        normalized == 'kategoria') {
       return false;
     }
     return true;
@@ -805,7 +808,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       (
         icon: Icons.sell_outlined,
         label: 'Kategoria',
-        value: category,
+        value: category.trim().isEmpty ? 'Kategoria' : category,
         onTap: _openCategoryScreen,
       ),
       (

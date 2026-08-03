@@ -15,6 +15,7 @@ analyzer:
     - "lib/screens — kopia/**"
     - "lib/screens — kopia */**"
     - "lib/screens backup/**"
+    - "lib/screens broken/**"
 
 linter:
   # The lint rules applied to this project can be customized in the

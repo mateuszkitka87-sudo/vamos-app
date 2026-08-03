@@ -4,7 +4,15 @@ import 'package:vamos_app/models/category_model.dart';
 /// Complete catalog of user-created categories.
 ///
 /// Never filters by task assignment — that is [HomeCategoryProvider]'s job.
+///
+/// Use [CategoryRepository.shared] everywhere. Do not construct additional
+/// instances — that creates separate category lists.
 class CategoryRepository extends ChangeNotifier {
+  CategoryRepository();
+
+  /// Single app-wide catalog. All screens must use this instance.
+  static final CategoryRepository shared = CategoryRepository();
+
   final List<CategoryModel> _categories = <CategoryModel>[];
 
   /// Returns every user-created category (unfiltered).
@@ -16,6 +24,8 @@ class CategoryRepository extends ChangeNotifier {
   List<String> getAllCategoryNames() {
     return _categories.map((CategoryModel c) => c.name).toList(growable: false);
   }
+
+  bool get isEmpty => _categories.isEmpty;
 
   CategoryModel? findByName(String name) {
     final String trimmed = name.trim();

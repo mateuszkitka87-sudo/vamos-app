@@ -30,7 +30,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
   void initState() {
     super.initState();
 
-    selectedCategory = widget.selectedCategory ?? 'Dom';
+    selectedCategory = widget.selectedCategory?.trim() ?? '';
   }
 
   @override
@@ -309,7 +309,11 @@ class _CategoryScreenState extends State<CategoryScreen> {
               const SizedBox(height: AppSpacing.lg),
               GestureDetector(
                 onTap: () {
-                  Navigator.pop(context, selectedCategory);
+                  final String trimmed = selectedCategory.trim();
+                  Navigator.pop(
+                    context,
+                    trimmed.isEmpty ? null : trimmed,
+                  );
                 },
                 child: Container(
                   height: AppSpacing.actionCardHeight,

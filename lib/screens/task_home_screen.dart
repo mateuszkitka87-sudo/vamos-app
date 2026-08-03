@@ -954,7 +954,7 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
 
     bool addAnimation = false;
 
-    String selectedCategory = 'Dom';
+    String selectedCategory = '';
 
     DateTimeSelection? dateTimeSelection;
 
@@ -1270,7 +1270,10 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                                   context,
                                   MaterialPageRoute(
                                     builder: (_) => CategoryScreen(
-                                      selectedCategory: selectedCategory,
+                                      selectedCategory:
+                                          selectedCategory.isEmpty
+                                              ? null
+                                              : selectedCategory,
                                     ),
                                   ),
                                 );
@@ -1283,7 +1286,9 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                               },
                               child: _addTaskActionCard(
                                 icon: Icons.sell_outlined,
-                                title: selectedCategory,
+                                title: selectedCategory.isEmpty
+                                    ? 'Kategoria'
+                                    : selectedCategory,
                               ),
                             ),
                           ),
@@ -1406,7 +1411,7 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                                       List<TaskAttachment>.from(
                                     selectedAttachments,
                                   ),
-                                  category: selectedCategory,
+                                  category: selectedCategory.trim(),
                                   dueDate: dateTimeSelection?.selectedDay,
                                 );
 

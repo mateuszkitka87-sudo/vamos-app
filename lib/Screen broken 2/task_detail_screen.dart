@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:vamos_app/data/category_repository.dart';
 import 'package:vamos_app/models/task_model.dart';
 import 'package:vamos_app/screens/category_screen.dart';
 import 'package:vamos_app/theme/app_colors.dart';
@@ -12,13 +11,8 @@ import 'package:vamos_app/utils/task_option_pickers.dart';
 
 class TaskDetailScreen extends StatefulWidget {
   final TaskModel task;
-  final CategoryRepository categoryRepository;
 
-  const TaskDetailScreen({
-    super.key,
-    required this.task,
-    required this.categoryRepository,
-  });
+  const TaskDetailScreen({super.key, required this.task});
 
   @override
   State<TaskDetailScreen> createState() => _TaskDetailScreenState();
@@ -138,7 +132,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       context,
       MaterialPageRoute(
         builder: (_) => CategoryScreen(
-          repository: widget.categoryRepository,
           selectedCategory: category.trim().isEmpty ? null : category,
         ),
       ),

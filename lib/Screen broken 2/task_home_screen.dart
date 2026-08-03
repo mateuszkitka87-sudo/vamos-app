@@ -1,23 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:vamos_app/data/calendar_demo_preview.dart';
-import 'package:vamos_app/data/category_repository.dart';
-import 'package:vamos_app/data/home_category_provider.dart';
-import 'package:vamos_app/models/calendar_day_info.dart';
-import 'package:vamos_app/models/task_model.dart';
-import 'package:vamos_app/screens/calendar_screen.dart';
-import 'package:vamos_app/screens/date_time_screen.dart';
-import 'package:vamos_app/screens/task_detail_screen.dart';
 import 'package:vamos_app/theme/app_colors.dart';
 import 'package:vamos_app/theme/app_radius.dart';
 import 'package:vamos_app/theme/app_shadows.dart';
 import 'package:vamos_app/theme/app_spacing.dart';
 import 'package:vamos_app/theme/app_text_styles.dart';
+import 'package:vamos_app/models/task_model.dart';
+import 'package:vamos_app/screens/calendar_screen.dart';
+import 'package:vamos_app/screens/date_time_screen.dart';
+import 'package:vamos_app/screens/task_detail_screen.dart';
+import 'package:vamos_app/data/calendar_demo_preview.dart';
+import 'package:vamos_app/models/calendar_day_info.dart';
 import 'package:vamos_app/widgets/calendar/calendar_empty_state.dart';
 import 'package:vamos_app/widgets/calendar/calendar_list_divider.dart';
 import 'package:vamos_app/widgets/calendar/calendar_task_row.dart';
 import 'package:vamos_app/widgets/completed_tasks_section.dart';
-import 'package:vamos_app/widgets/home_category_bar.dart';
 import 'package:vamos_app/widgets/home_task_card.dart';
 import 'package:vamos_app/utils/task_option_pickers.dart';
 import 'category_screen.dart';
@@ -33,30 +30,14 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
   /// Single source of truth for all home tasks (active + completed).
   final List<TaskModel> tasks = [];
 
-  /// AnimatedList source for currently visible active tasks.
-  final List<TaskModel> _visibleTasks = [];
-
-  final GlobalKey<SliverAnimatedListState> _activeListKey =
+  GlobalKey<SliverAnimatedListState> _activeListKey =
       GlobalKey<SliverAnimatedListState>();
 
   bool _completedExpanded = false;
   bool _isClearingCompleted = false;
 
-  /// Home list filter: favorites, all, or a specific category.
+  /// Home list filter: all active tasks, or favorites only.
   bool _showFavoritesOnly = false;
-  String? _selectedCategory;
-
-  /// Complete catalog of user-created categories (never filtered).
-  final CategoryRepository _categoryRepository = CategoryRepository();
-
-  /// Derives Home bar chips from repository + tasks.
-  final HomeCategoryProvider _homeCategoryProvider = const HomeCategoryProvider();
-
-  List<String> get _homeBarCategories =>
-      _homeCategoryProvider.categoryNamesWithTasks(
-        repository: _categoryRepository,
-        tasks: tasks,
-      );
 
   int _selectedNavIndex = 0;
   final Map<String, bool> _calendarTaskCompletion = <String, bool>{};
@@ -64,17 +45,13 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
   List<TaskModel> get activeTasks =>
       tasks.where((TaskModel task) => !task.completed).toList();
 
-  /// Active tasks matching the current Home filter (no copies).
+  /// Active tasks visible under the current Home filter (no copies).
   List<TaskModel> get displayedActiveTasks {
-    Iterable<TaskModel> active = activeTasks;
-    if (_showFavoritesOnly) {
-      active = active.where((TaskModel task) => task.isFavorite);
-    } else if (_selectedCategory != null) {
-      active = active.where(
-        (TaskModel task) => task.category == _selectedCategory,
-      );
+    final List<TaskModel> active = activeTasks;
+    if (!_showFavoritesOnly) {
+      return active;
     }
-    return active.toList();
+    return active.where((TaskModel task) => task.isFavorite).toList();
   }
 
   List<TaskModel> get completedTasks {
@@ -92,306 +69,21 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
     if (task.completed) {
       return false;
     }
-    if (_showFavoritesOnly) {
-      return task.isFavorite;
-    }
-    if (_selectedCategory != null) {
-      return task.category == _selectedCategory;
+    if (_showFavoritesOnly && !task.isFavorite) {
+      return false;
     }
     return true;
   }
 
-  void _selectFavoritesFilter() {
-    if (_showFavoritesOnly && _selectedCategory == null) {
+  void _setShowFavoritesOnly(bool favoritesOnly) {
+    if (_showFavoritesOnly == favoritesOnly) {
       return;
     }
     setState(() {
-      _showFavoritesOnly = true;
-      _selectedCategory = null;
+      _showFavoritesOnly = favoritesOnly;
+      // Remount AnimatedList so item count matches the filtered view.
+      _activeListKey = GlobalKey<SliverAnimatedListState>();
     });
-    _reconcileVisibleTasks(animate: true);
-  }
-
-  void _selectAllFilter() {
-    if (!_showFavoritesOnly && _selectedCategory == null) {
-      return;
-    }
-    setState(() {
-      _showFavoritesOnly = false;
-      _selectedCategory = null;
-    });
-    _reconcileVisibleTasks(animate: true);
-  }
-
-  void _selectCategoryFilter(String category) {
-    if (!_showFavoritesOnly && _selectedCategory == category) {
-      return;
-    }
-    setState(() {
-      _showFavoritesOnly = false;
-      _selectedCategory = category;
-    });
-    _reconcileVisibleTasks(animate: true);
-  }
-
-  /// Diffs [_visibleTasks] toward [displayedActiveTasks] with light motion.
-  void _reconcileVisibleTasks({required bool animate}) {
-    final List<TaskModel> target = displayedActiveTasks;
-    final SliverAnimatedListState? listState = _activeListKey.currentState;
-
-    if (listState == null) {
-      _visibleTasks
-        ..clear()
-        ..addAll(target);
-      if (mounted) {
-        setState(() {});
-      }
-      return;
-    }
-
-    final Duration removeDuration =
-        animate ? const Duration(milliseconds: 200) : Duration.zero;
-    final Duration insertDuration =
-        animate ? const Duration(milliseconds: 220) : Duration.zero;
-
-    for (int i = _visibleTasks.length - 1; i >= 0; i--) {
-      final TaskModel task = _visibleTasks[i];
-      final bool stillVisible = target.any(
-        (TaskModel t) => identical(t.identity, task.identity),
-      );
-      if (!stillVisible) {
-        final TaskModel removed = _visibleTasks.removeAt(i);
-        listState.removeItem(
-          i,
-          (context, animation) => _buildFilterExitTransition(
-            animation: animation,
-            child: HomeTaskCard(
-              key: ObjectKey(removed.identity),
-              task: removed,
-              onOpen: () {},
-            ),
-          ),
-          duration: removeDuration,
-        );
-      }
-    }
-
-    for (int i = 0; i < target.length; i++) {
-      final TaskModel task = target[i];
-      if (i >= _visibleTasks.length ||
-          !identical(_visibleTasks[i].identity, task.identity)) {
-        final int existing = _visibleTasks.indexWhere(
-          (TaskModel t) => identical(t.identity, task.identity),
-        );
-        if (existing >= 0) {
-          _visibleTasks.removeAt(existing);
-          listState.removeItem(
-            existing,
-            (context, animation) => const SizedBox.shrink(),
-            duration: Duration.zero,
-          );
-        }
-        _visibleTasks.insert(i, task);
-        listState.insertItem(i, duration: insertDuration);
-      } else {
-        // Refresh reference after in-place model updates (favorite, edit).
-        _visibleTasks[i] = task;
-      }
-    }
-
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  void _ensureHomeCategory(String? category) {
-    final String name = (category ?? '').trim();
-    if (name.isEmpty) {
-      return;
-    }
-    _categoryRepository.add(name);
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  void _pruneCategoryFilterIfNeeded() {
-    if (_selectedCategory != null &&
-        !_homeBarCategories.contains(_selectedCategory)) {
-      _selectedCategory = null;
-      _showFavoritesOnly = false;
-    }
-  }
-
-  Future<void> _addHomeCategory() async {
-    final TextEditingController controller = TextEditingController();
-    final String? result = await showDialog<String>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (context) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
-          child: Container(
-            padding: const EdgeInsets.all(AppSpacing.xxl),
-            decoration: BoxDecoration(
-              color: AppColors.card,
-              borderRadius: BorderRadius.circular(AppRadius.dialog),
-              boxShadow: AppShadows.card,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Nowa kategoria', style: AppTextStyles.heading),
-                const SizedBox(height: AppSpacing.xl),
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  cursorColor: AppColors.primary,
-                  style: AppTextStyles.body,
-                  decoration: InputDecoration(
-                    hintText: 'Nazwa kategorii',
-                    hintStyle: AppTextStyles.subtitle,
-                    filled: true,
-                    fillColor: AppColors.background,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.lg,
-                      vertical: AppSpacing.lg,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.input),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.input),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.input),
-                      borderSide: const BorderSide(
-                        color: AppColors.primary,
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xxl),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.text,
-                          minimumSize: const Size(
-                            double.infinity,
-                            AppSpacing.actionCardHeight,
-                          ),
-                          side: const BorderSide(color: AppColors.border),
-                          shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.button),
-                          ),
-                        ),
-                        child: const Text('Anuluj'),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.pop(context, controller.text);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: AppColors.card,
-                          elevation: 0,
-                          minimumSize: const Size(
-                            double.infinity,
-                            AppSpacing.actionCardHeight,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(AppRadius.button),
-                          ),
-                        ),
-                        child: const Text('Dodaj'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    controller.dispose();
-    final String name = (result ?? '').trim();
-    if (name.isEmpty) {
-      return;
-    }
-    _categoryRepository.add(name);
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  Future<void> _deleteHomeCategory(String category) async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(
-            'Usunąć kategorię?',
-            style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-          ),
-          content: Text(
-            '„$category” zostanie usunięta z paska kategorii.',
-            style: GoogleFonts.poppins(),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(
-                'Anuluj',
-                style: GoogleFonts.poppins(color: AppColors.subtitle),
-              ),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(
-                'Usuń',
-                style: GoogleFonts.poppins(
-                  color: AppColors.danger,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !mounted) {
-      return;
-    }
-
-    setState(() {
-      _categoryRepository.delete(category);
-      for (int i = 0; i < tasks.length; i++) {
-        if (tasks[i].category == category) {
-          tasks[i] = tasks[i].copyWith(clearCategory: true);
-        }
-      }
-      if (_selectedCategory == category) {
-        _selectedCategory = null;
-        _showFavoritesOnly = false;
-      }
-    });
-    _reconcileVisibleTasks(animate: true);
   }
 
   @override
@@ -545,15 +237,68 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
               const SizedBox(height: 24),
 
               if (_selectedNavIndex == 0) ...[
-                HomeCategoryBar(
-                  categories: _homeBarCategories,
-                  showFavoritesOnly: _showFavoritesOnly,
-                  selectedCategory: _selectedCategory,
-                  onSelectFavorites: _selectFavoritesFilter,
-                  onSelectAll: _selectAllFilter,
-                  onSelectCategory: _selectCategoryFilter,
-                  onAddCategory: _addHomeCategory,
-                  onDeleteCategory: _deleteHomeCategory,
+                // CATEGORY BAR
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => _setShowFavoritesOnly(true),
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: _showFavoritesOnly
+                                ? const Color(0xFFB85FE5)
+                                : Colors.black,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          _showFavoritesOnly
+                              ? Icons.star
+                              : Icons.star_border,
+                          size: 22,
+                          color: _showFavoritesOnly
+                              ? const Color(0xFFB85FE5)
+                              : Colors.black,
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(width: 10),
+
+                    GestureDetector(
+                      onTap: () => _setShowFavoritesOnly(false),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: _showFavoritesOnly
+                                ? const Color(0xFFEAEAEA)
+                                : const Color(0xFFB85FE5),
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'Wszystkie',
+                          style: GoogleFonts.poppins(
+                            color: _showFavoritesOnly
+                                ? const Color(0xFF8A8A8A)
+                                : const Color(0xFFB85FE5),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(width: 10),
+
+                    const Icon(Icons.add, size: 26),
+                  ],
                 ),
 
                 const SizedBox(height: 18),
@@ -620,10 +365,10 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
   }
 
   Widget _buildTaskList() {
+    final List<TaskModel> active = displayedActiveTasks;
     final List<TaskModel> completed = completedTasks;
 
     if (activeTasks.isEmpty && completed.isEmpty) {
-      _visibleTasks.clear();
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -660,11 +405,6 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
       );
     }
 
-    // Seed visible list when AnimatedList is about to mount fresh.
-    if (_activeListKey.currentState == null && _visibleTasks.isEmpty) {
-      _visibleTasks.addAll(displayedActiveTasks);
-    }
-
     return CustomScrollView(
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
@@ -674,12 +414,12 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
           sliver: SliverAnimatedList(
             key: _activeListKey,
-            initialItemCount: _visibleTasks.length,
+            initialItemCount: active.length,
             itemBuilder: (context, index, animation) {
-              if (index < 0 || index >= _visibleTasks.length) {
+              if (index < 0 || index >= displayedActiveTasks.length) {
                 return const SizedBox.shrink();
               }
-              final TaskModel task = _visibleTasks[index];
+              final TaskModel task = displayedActiveTasks[index];
               return _buildActiveTaskInsertTransition(
                 animation: animation,
                 child: HomeTaskCard(
@@ -718,42 +458,23 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
     required Animation<double> animation,
     required Widget child,
   }) {
-    final Animation<double> curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-    );
     return SizeTransition(
-      sizeFactor: curved,
+      sizeFactor: CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      ),
       child: FadeTransition(
-        opacity: curved,
+        opacity: animation,
         child: SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0, 0.08),
+            begin: const Offset(0, -0.04),
             end: Offset.zero,
-          ).animate(curved),
-          child: child,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFilterExitTransition({
-    required Animation<double> animation,
-    required Widget child,
-  }) {
-    final Animation<double> curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-    );
-    return FadeTransition(
-      opacity: curved,
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, -0.1),
-          end: Offset.zero,
-        ).animate(curved),
-        child: SizeTransition(
-          sizeFactor: curved,
+          ).animate(
+            CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutQuart,
+            ),
+          ),
           child: child,
         ),
       ),
@@ -761,17 +482,15 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
   }
 
   Future<void> _openTask(TaskModel task) async {
-    final int taskIndex = tasks.indexWhere(
-      (TaskModel t) => identical(t.identity, task.identity),
-    );
+    final int taskIndex = tasks.indexOf(task);
+    final bool wasVisible = _isVisibleInCurrentFilter(task);
+    final int oldDisplayedIndex =
+        wasVisible ? displayedActiveTasks.indexOf(task) : -1;
 
     final TaskModel? updated = await Navigator.push<TaskModel>(
       context,
       MaterialPageRoute(
-        builder: (context) => TaskDetailScreen(
-          task: task,
-          categoryRepository: _categoryRepository,
-        ),
+        builder: (context) => TaskDetailScreen(task: task),
       ),
     );
     if (updated == null || !mounted || taskIndex < 0) {
@@ -786,9 +505,24 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
       );
     });
 
-    _ensureHomeCategory(tasks[taskIndex].category);
-    _pruneCategoryFilterIfNeeded();
-    _reconcileVisibleTasks(animate: true);
+    final TaskModel saved = tasks[taskIndex];
+    final bool isVisible = _isVisibleInCurrentFilter(saved);
+
+    if (wasVisible && !isVisible && oldDisplayedIndex >= 0) {
+      _activeListKey.currentState?.removeItem(
+        oldDisplayedIndex,
+        (context, animation) => const SizedBox.shrink(),
+        duration: Duration.zero,
+      );
+    } else if (!wasVisible && isVisible) {
+      final int insertIndex = displayedActiveTasks.indexOf(saved);
+      if (insertIndex >= 0) {
+        _activeListKey.currentState?.insertItem(
+          insertIndex,
+          duration: const Duration(milliseconds: 850),
+        );
+      }
+    }
   }
 
   void _setTaskFavorite(TaskModel task, bool isFavorite) {
@@ -799,35 +533,55 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
       return;
     }
 
+    final TaskModel current = tasks[tasksIndex];
+    final bool wasVisible = _isVisibleInCurrentFilter(current);
+    final int oldDisplayedIndex = wasVisible
+        ? displayedActiveTasks.indexWhere(
+            (TaskModel t) => identical(t.identity, task.identity),
+          )
+        : -1;
+
     setState(() {
-      tasks[tasksIndex] =
-          tasks[tasksIndex].copyWith(isFavorite: isFavorite);
+      tasks[tasksIndex] = current.copyWith(isFavorite: isFavorite);
     });
 
-    _reconcileVisibleTasks(animate: true);
+    final TaskModel saved = tasks[tasksIndex];
+    final bool isVisible = _isVisibleInCurrentFilter(saved);
+
+    if (wasVisible && !isVisible && oldDisplayedIndex >= 0) {
+      _activeListKey.currentState?.removeItem(
+        oldDisplayedIndex,
+        (context, animation) => const SizedBox.shrink(),
+        duration: Duration.zero,
+      );
+    } else if (!wasVisible && isVisible) {
+      final int insertIndex = displayedActiveTasks.indexWhere(
+        (TaskModel t) => identical(t.identity, saved.identity),
+      );
+      if (insertIndex >= 0) {
+        _activeListKey.currentState?.insertItem(
+          insertIndex,
+          duration: const Duration(milliseconds: 850),
+        );
+      }
+    }
   }
 
   void _markTaskCompleted(TaskModel task) {
-    final int tasksIndex = tasks.indexWhere(
-      (TaskModel t) => identical(t.identity, task.identity),
-    );
+    final int displayedIndex = displayedActiveTasks.indexOf(task);
+    final int tasksIndex = tasks.indexOf(task);
     if (tasksIndex < 0 || tasks[tasksIndex].completed) {
       return;
     }
-
-    final int visibleIndex = _visibleTasks.indexWhere(
-      (TaskModel t) => identical(t.identity, task.identity),
-    );
 
     setState(() {
       tasks[tasksIndex] = tasks[tasksIndex].markCompleted();
     });
 
     // Keep SliverAnimatedList item count in sync (card already exited).
-    if (visibleIndex >= 0) {
-      _visibleTasks.removeAt(visibleIndex);
+    if (displayedIndex >= 0) {
       _activeListKey.currentState?.removeItem(
-        visibleIndex,
+        displayedIndex,
         (context, animation) => const SizedBox.shrink(),
         duration: Duration.zero,
       );
@@ -835,9 +589,7 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
   }
 
   void _markTaskActive(TaskModel task) {
-    final int tasksIndex = tasks.indexWhere(
-      (TaskModel t) => identical(t.identity, task.identity),
-    );
+    final int tasksIndex = tasks.indexOf(task);
     if (tasksIndex < 0 || !tasks[tasksIndex].completed) {
       return;
     }
@@ -849,7 +601,21 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
       }
     });
 
-    _reconcileVisibleTasks(animate: true);
+    final TaskModel restored = tasks[tasksIndex];
+    if (!_isVisibleInCurrentFilter(restored)) {
+      return;
+    }
+
+    // Re-insert at the position implied by the tasks list order.
+    final int insertIndex = displayedActiveTasks.indexOf(restored);
+    if (insertIndex < 0) {
+      return;
+    }
+
+    _activeListKey.currentState?.insertItem(
+      insertIndex,
+      duration: const Duration(milliseconds: 850),
+    );
   }
 
   Future<void> _clearCompletedTasks() async {
@@ -919,11 +685,6 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
     setState(() {
       _completedExpanded = false;
       _isClearingCompleted = false;
-      if (_selectedCategory != null &&
-          !_homeBarCategories.contains(_selectedCategory)) {
-        _selectedCategory = null;
-        _showFavoritesOnly = false;
-      }
     });
   }
 
@@ -1008,10 +769,7 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => TaskDetailScreen(
-                        task: task,
-                        categoryRepository: _categoryRepository,
-                      ),
+                      builder: (context) => TaskDetailScreen(task: task),
                     ),
                   );
                 },
@@ -1513,7 +1271,6 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                                   context,
                                   MaterialPageRoute(
                                     builder: (_) => CategoryScreen(
-                                      repository: _categoryRepository,
                                       selectedCategory:
                                           selectedCategory.isEmpty
                                               ? null
@@ -1526,9 +1283,6 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                                   setModalState(() {
                                     selectedCategory = result;
                                   });
-                                  if (mounted) {
-                                    setState(() {});
-                                  }
                                 }
                               },
                               child: _addTaskActionCard(
@@ -1670,28 +1424,16 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                                   tasks.insert(0, newTask);
                                 });
 
-                                _ensureHomeCategory(newTask.category);
-
                                 if (animateIntoExistingList) {
                                   final int insertIndex =
-                                      displayedActiveTasks.indexWhere(
-                                    (TaskModel t) =>
-                                        identical(t.identity, newTask.identity),
-                                  );
+                                      displayedActiveTasks.indexOf(newTask);
                                   if (insertIndex >= 0) {
-                                    _visibleTasks.insert(insertIndex, newTask);
                                     _activeListKey.currentState?.insertItem(
                                       insertIndex,
                                       duration:
                                           const Duration(milliseconds: 850),
                                     );
                                   }
-                                } else if (_isVisibleInCurrentFilter(newTask) &&
-                                    _activeListKey.currentState == null) {
-                                  // Empty → first visible task: seed for mount.
-                                  _visibleTasks
-                                    ..clear()
-                                    ..addAll(displayedActiveTasks);
                                 }
 
                                 Navigator.pop(context);
