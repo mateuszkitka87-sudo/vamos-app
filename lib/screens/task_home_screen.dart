@@ -14,6 +14,7 @@ import 'package:vamos_app/models/calendar_day_info.dart';
 import 'package:vamos_app/widgets/calendar/calendar_empty_state.dart';
 import 'package:vamos_app/widgets/calendar/calendar_list_divider.dart';
 import 'package:vamos_app/widgets/calendar/calendar_task_row.dart';
+import 'package:vamos_app/widgets/circle/circle_module_view.dart';
 import 'package:vamos_app/widgets/completed_tasks_section.dart';
 import 'package:vamos_app/widgets/home_task_card.dart';
 import 'package:vamos_app/utils/task_option_pickers.dart';
@@ -165,7 +166,7 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
 
             BottomNavigationBarItem(
               icon: Icon(Icons.groups_outlined),
-              label: 'Twój\nkrąg',
+              label: 'Dobro',
             ),
 
             BottomNavigationBarItem(
@@ -346,6 +347,10 @@ class _TaskHomeScreenState extends State<TaskHomeScreen> {
                   child: CalendarScreen(
                     taskListBuilder: _buildTaskListForCalendar,
                   ),
+                ),
+              ] else if (_selectedNavIndex == 2) ...[
+                const Expanded(
+                  child: CircleModuleView(),
                 ),
               ] else ...[
                 Expanded(
