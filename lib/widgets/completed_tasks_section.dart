@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:vamos_app/models/task_model.dart';
+import 'package:vamos_app/models/task_view_mode.dart';
 import 'package:vamos_app/theme/app_colors.dart';
 import 'package:vamos_app/theme/app_spacing.dart';
 import 'package:vamos_app/widgets/home_task_card.dart';
@@ -13,6 +14,8 @@ class CompletedTasksSection extends StatefulWidget {
   final ValueChanged<TaskModel> onOpenTask;
   final ValueChanged<TaskModel>? onRestoreTask;
   final Future<void> Function() onClearRequested;
+  final TaskViewMode viewMode;
+  final double contentHorizontalInset;
 
   const CompletedTasksSection({
     super.key,
@@ -22,6 +25,8 @@ class CompletedTasksSection extends StatefulWidget {
     required this.onOpenTask,
     this.onRestoreTask,
     required this.onClearRequested,
+    this.viewMode = TaskViewMode.comfortable,
+    this.contentHorizontalInset = 24,
   });
 
   @override
@@ -89,9 +94,11 @@ class _CompletedTasksSectionState extends State<CompletedTasksSection>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: AppSpacing.md),
-            const Divider(height: 1, thickness: 1, color: Color(0xFFEAEAEA)),
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.contentHorizontalInset,
+                vertical: AppSpacing.sm,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -194,6 +201,8 @@ class _CompletedTasksSectionState extends State<CompletedTasksSection>
                             key: ObjectKey(task.identity),
                             task: task,
                             showAsCompleted: true,
+                            viewMode: widget.viewMode,
+                            supportContentInset: widget.contentHorizontalInset,
                             onOpen: () => widget.onOpenTask(task),
                             onRestore: widget.onRestoreTask == null
                                 ? null

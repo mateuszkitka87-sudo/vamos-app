@@ -1,50 +1,68 @@
 import 'package:flutter/material.dart';
+import 'package:vamos_app/models/circle_help_draft.dart';
+import 'package:vamos_app/screens/circle_task_configure_screen.dart';
 import 'package:vamos_app/theme/app_colors.dart';
 import 'package:vamos_app/theme/app_radius.dart';
 import 'package:vamos_app/theme/app_shadows.dart';
 import 'package:vamos_app/theme/app_spacing.dart';
 import 'package:vamos_app/theme/app_text_styles.dart';
+import 'package:vamos_app/widgets/circle/circle_person_avatar.dart';
 
-/// UI-only predefined task picker for the Circle module.
+/// UI-only help-template picker for a Circle support request.
 ///
 /// No saving, no backend, no task-model changes.
 class CircleAddTaskScreen extends StatelessWidget {
-  const CircleAddTaskScreen({super.key});
+  final String personName;
+  final CircleAnimalKind animal;
+
+  const CircleAddTaskScreen({
+    super.key,
+    required this.personName,
+    required this.animal,
+  });
 
   static const double _backButtonSize = 46;
 
   static const List<_PresetTask> _presets = <_PresetTask>[
     _PresetTask(
+      kind: CircleTaskKind.groceries,
       icon: Icons.shopping_cart_outlined,
       title: 'Zakupy spożywcze',
     ),
     _PresetTask(
+      kind: CircleTaskKind.pickupMeds,
       icon: Icons.medication_outlined,
       title: 'Odbierz leki',
     ),
     _PresetTask(
+      kind: CircleTaskKind.transport,
       icon: Icons.directions_car_outlined,
       title: 'Transport',
     ),
     _PresetTask(
+      kind: CircleTaskKind.doctorVisit,
       icon: Icons.local_hospital_outlined,
       title: 'Wizyta lekarska',
     ),
     _PresetTask(
+      kind: CircleTaskKind.meal,
       icon: Icons.restaurant_outlined,
       title: 'Przygotuj posiłek',
     ),
     _PresetTask(
+      kind: CircleTaskKind.walk,
       icon: Icons.directions_walk_outlined,
       title: 'Spacer',
     ),
     _PresetTask(
-      icon: Icons.pets_outlined,
-      title: 'Wyprowadź psa',
-    ),
-    _PresetTask(
+      kind: CircleTaskKind.cleaning,
       icon: Icons.cleaning_services_outlined,
       title: 'Posprzątaj mieszkanie',
+    ),
+    _PresetTask(
+      kind: CircleTaskKind.walkDog,
+      icon: Icons.pets_outlined,
+      title: 'Wyprowadź psa',
     ),
   ];
 
@@ -84,14 +102,34 @@ class CircleAddTaskScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xxl),
-                    Text(
-                      'Dodaj zadanie',
-                      style: AppTextStyles.title,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Wybierz gotowe zadanie lub utwórz własne.',
-                      style: AppTextStyles.subtitle,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CirclePersonAvatar(
+                          personName: personName,
+                          animal: animal,
+                          size: 56,
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Jakiej pomocy potrzebuje $personName?',
+                                style: AppTextStyles.title.copyWith(
+                                  fontSize: 26,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                'Wybierz jedną z gotowych form pomocy\nlub utwórz własne zadanie.',
+                                style: AppTextStyles.subtitle,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.xxl),
                     Text(
@@ -119,13 +157,19 @@ class CircleAddTaskScreen extends StatelessWidget {
                       itemBuilder: (context, index) {
                         final _PresetTask task = _presets[index];
                         return _PresetTaskCard(
+                          kind: task.kind,
                           icon: task.icon,
                           title: task.title,
+                          personName: personName,
+                          animal: animal,
                         );
                       },
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    const _CustomTaskCard(),
+                    _CustomTaskCard(
+                      personName: personName,
+                      animal: animal,
+                    ),
                     const SizedBox(height: AppSpacing.xxl),
                   ],
                 ),
@@ -139,22 +183,30 @@ class CircleAddTaskScreen extends StatelessWidget {
 }
 
 class _PresetTask {
+  final CircleTaskKind kind;
   final IconData icon;
   final String title;
 
   const _PresetTask({
+    required this.kind,
     required this.icon,
     required this.title,
   });
 }
 
 class _PresetTaskCard extends StatefulWidget {
+  final CircleTaskKind kind;
   final IconData icon;
   final String title;
+  final String personName;
+  final CircleAnimalKind animal;
 
   const _PresetTaskCard({
+    required this.kind,
     required this.icon,
     required this.title,
+    required this.personName,
+    required this.animal,
   });
 
   @override
@@ -179,7 +231,21 @@ class _PresetTaskCardState extends State<_PresetTaskCard> {
       onTapDown: (_) => _setPressed(true),
       onTapUp: (_) => _setPressed(false),
       onTapCancel: () => _setPressed(false),
-      onTap: () {},
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => CircleTaskConfigureScreen(
+              draft: CircleHelpDraft.fromPreset(
+                kind: widget.kind,
+                title: widget.title,
+                icon: widget.icon,
+                suggestedPersonName: widget.personName,
+                suggestedAnimal: widget.animal,
+              ),
+            ),
+          ),
+        );
+      },
       child: AnimatedScale(
         scale: _pressed ? 0.96 : 1,
         duration: _pressDuration,
@@ -234,14 +300,34 @@ class _PresetTaskCardState extends State<_PresetTaskCard> {
 }
 
 class _CustomTaskCard extends StatelessWidget {
-  const _CustomTaskCard();
+  final String personName;
+  final CircleAnimalKind animal;
+
+  const _CustomTaskCard({
+    required this.personName,
+    required this.animal,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () {},
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CircleTaskConfigureScreen(
+                draft: CircleHelpDraft.fromPreset(
+                  kind: CircleTaskKind.custom,
+                  title: 'Własne zadanie',
+                  icon: Icons.add_circle_outline,
+                  suggestedPersonName: personName,
+                  suggestedAnimal: animal,
+                ),
+              ),
+            ),
+          );
+        },
         borderRadius: BorderRadius.circular(AppRadius.card),
         child: Ink(
           width: double.infinity,
@@ -273,14 +359,14 @@ class _CustomTaskCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Nie ma odpowiedniego zadania?',
+                      'Inna forma pomocy',
                       style: AppTextStyles.body.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Utwórz własne',
+                      'Utwórz własne zadanie,\njeśli nie pasuje żadna z gotowych propozycji.',
                       style: AppTextStyles.subtitle.copyWith(fontSize: 13),
                     ),
                   ],

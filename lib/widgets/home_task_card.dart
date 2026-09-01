@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:vamos_app/models/task_model.dart';
+import 'package:vamos_app/models/task_view_mode.dart';
 import 'package:vamos_app/theme/app_colors.dart';
-import 'package:vamos_app/theme/app_radius.dart';
 import 'package:vamos_app/theme/app_spacing.dart';
+import 'package:vamos_app/theme/support_request_gradients.dart';
 import 'package:vamos_app/utils/task_due_date_label.dart';
+import 'package:vamos_app/widgets/circle/circle_person_avatar.dart';
 
 /// Premium home task row with Google Calendar–inspired completion delight.
 class HomeTaskCard extends StatefulWidget {
@@ -20,6 +22,21 @@ class HomeTaskCard extends StatefulWidget {
   final VoidCallback? onRestore;
   final ValueChanged<bool>? onFavoriteChanged;
 
+  /// Inner horizontal padding for support content (matches Home list inset).
+  final double supportContentInset;
+
+  /// Comfortable vs compact presentation (same component, different metrics).
+  final TaskViewMode viewMode;
+
+  /// Subtle ⋮⋮ handle for manual arrange mode. Hidden in the normal list.
+  final bool showReorderHandle;
+
+  /// One-shot inherited-gradient highlight after accepting a support offer.
+  final bool playAcceptHighlight;
+
+  /// Long press handler (e.g. enter manual reorder mode on Home).
+  final VoidCallback? onLongPress;
+
   const HomeTaskCard({
     super.key,
     required this.task,
@@ -29,6 +46,11 @@ class HomeTaskCard extends StatefulWidget {
     this.onCompletionVisualDone,
     this.onRestore,
     this.onFavoriteChanged,
+    this.supportContentInset = 24,
+    this.viewMode = TaskViewMode.comfortable,
+    this.showReorderHandle = false,
+    this.playAcceptHighlight = false,
+    this.onLongPress,
   });
 
   @override
@@ -37,13 +59,15 @@ class HomeTaskCard extends StatefulWidget {
 
 class _HomeTaskCardState extends State<HomeTaskCard>
     with TickerProviderStateMixin {
-  static const Color _categoryTeal = Color(0xFF2EC4B6);
+  static const Color _listDivider = Color(0xFFEAEAEA);
+  static const Color _acceptedMetaColor = Color(0xFF4A4458);
 
   late final AnimationController _fillController;
   late final AnimationController _checkController;
   late final AnimationController _titleController;
   late final AnimationController _confettiController;
   late final AnimationController _exitController;
+  late final AnimationController _acceptHighlightController;
 
   late final Animation<double> _fillProgress;
   late final Animation<double> _checkProgress;
@@ -59,6 +83,24 @@ class _HomeTaskCardState extends State<HomeTaskCard>
 
   bool get _isVisuallyCompleted =>
       widget.showAsCompleted || _isCompleting || _fillController.value > 0;
+
+  TaskViewMetrics get _metrics => TaskViewMetrics.of(widget.viewMode);
+
+  int get _acceptedGradientIndex {
+    final int stored = widget.task.supportGradientIndex;
+    if (stored >= 0 && stored < SupportRequestGradients.palette.length) {
+      return stored;
+    }
+    return SupportRequestGradients.indexForId(
+      widget.task.supportPersonId ?? widget.task.supportRequestId,
+    );
+  }
+
+  LinearGradient get _acceptedAccentGradient =>
+      SupportRequestGradients.accentForIndex(_acceptedGradientIndex);
+
+  Color get _acceptedIconColor =>
+      SupportRequestGradients.iconColorForIndex(_acceptedGradientIndex);
 
   @override
   void initState() {
@@ -83,6 +125,10 @@ class _HomeTaskCardState extends State<HomeTaskCard>
     _exitController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
+    );
+    _acceptHighlightController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1300),
     );
 
     _fillProgress = CurvedAnimation(
@@ -112,6 +158,9 @@ class _HomeTaskCardState extends State<HomeTaskCard>
       _checkController.value = 1;
       _titleController.value = 1;
     }
+    if (widget.playAcceptHighlight) {
+      _acceptHighlightController.forward();
+    }
   }
 
   @override
@@ -122,6 +171,9 @@ class _HomeTaskCardState extends State<HomeTaskCard>
       _checkController.value = 1;
       _titleController.value = 1;
     }
+    if (widget.playAcceptHighlight && !oldWidget.playAcceptHighlight) {
+      _acceptHighlightController.forward(from: 0);
+    }
   }
 
   @override
@@ -131,6 +183,7 @@ class _HomeTaskCardState extends State<HomeTaskCard>
     _titleController.dispose();
     _confettiController.dispose();
     _exitController.dispose();
+    _acceptHighlightController.dispose();
     super.dispose();
   }
 
@@ -143,6 +196,9 @@ class _HomeTaskCardState extends State<HomeTaskCard>
   }
 
   Future<void> _handleCheckboxTap() async {
+    if (widget.task.isAvailableSupport) {
+      return;
+    }
     if (widget.showAsCompleted || _isCompleting) {
       return;
     }
@@ -192,6 +248,10 @@ class _HomeTaskCardState extends State<HomeTaskCard>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.task.isAvailableSupport) {
+      return _buildSupportRequestItem();
+    }
+
     return AnimatedBuilder(
       animation: Listenable.merge(<Listenable>[
         _fillController,
@@ -199,6 +259,7 @@ class _HomeTaskCardState extends State<HomeTaskCard>
         _titleController,
         _confettiController,
         _exitController,
+        _acceptHighlightController,
       ]),
       builder: (context, _) {
         final double fill = widget.showAsCompleted ? 1.0 : _fillProgress.value;
@@ -216,97 +277,26 @@ class _HomeTaskCardState extends State<HomeTaskCard>
             child: Transform.scale(
               scale: _exitScale.value,
               alignment: Alignment.center,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                    onTap: widget.onOpen,
+              child: Material(
+                color: Colors.white,
+                child: InkWell(
+                  onTap: widget.showReorderHandle ? null : widget.onOpen,
+                  onLongPress:
+                      widget.showReorderHandle ? null : widget.onLongPress,
+                  child: Ink(
+                    decoration: _acceptedRowDecoration(
+                      1.0 - _acceptHighlightController.value,
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xs,
-                        vertical: 5,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: widget.supportContentInset,
+                        vertical: 16,
                       ),
-                      child: Column(
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              SizedBox(
-                                width: 40,
-                                height: 40,
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  alignment: Alignment.center,
-                                  children: [
-                                    if (_showConfetti)
-                                      Positioned.fill(
-                                        child: IgnorePointer(
-                                          child: CustomPaint(
-                                            painter: _CheckboxConfettiPainter(
-                                              progress:
-                                                  _confettiController.value,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    _CompletionCheckbox(
-                                      fillProgress: fill,
-                                      checkProgress: check,
-                                      onTap: widget.showAsCompleted
-                                          ? (widget.onRestore != null
-                                              ? _handleRestoreTap
-                                              : null)
-                                          : _handleCheckboxTap,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: _AnimatedTitle(
-                                            title: widget.task.title,
-                                            progress: titleProgress,
-                                            opacity: titleOpacity,
-                                          ),
-                                        ),
-                                        if (!_hideFavorite) ...[
-                                          const SizedBox(width: AppSpacing.sm),
-                                          _FavoriteStarButton(
-                                            isFavorite: widget.task.isFavorite,
-                                            onChanged: widget.onFavoriteChanged,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Opacity(
-                                      opacity:
-                                          _isVisuallyCompleted ? 0.65 : 1,
-                                      child: _buildMetadata(
-                                        suppressOverdue: _isVisuallyCompleted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          const Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: Color(0xFFEAEAEA),
-                          ),
-                        ],
+                      child: _buildStandardRow(
+                        fill: fill,
+                        check: check,
+                        titleProgress: titleProgress,
+                        titleOpacity: titleOpacity,
                       ),
                     ),
                   ),
@@ -317,6 +307,310 @@ class _HomeTaskCardState extends State<HomeTaskCard>
         );
       },
     );
+  }
+
+  /// Full-width in-flow list row — own height, no Stack/overflow.
+  Widget _buildSupportRequestItem() {
+    final TaskViewMetrics metrics = _metrics;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: widget.onOpen,
+        onLongPress: widget.onOpen,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: widget.task.supportGradientIndex >= 0
+                ? SupportRequestGradients.forIndex(
+                    widget.task.supportGradientIndex,
+                  )
+                : SupportRequestGradients.forId(
+                    widget.task.supportPersonId ??
+                        widget.task.supportRequestId,
+                  ),
+            border: const Border(
+              top: BorderSide(color: _listDivider, width: 1),
+              bottom: BorderSide(color: _listDivider, width: 1),
+            ),
+          ),
+          child: AnimatedPadding(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.symmetric(
+              horizontal: widget.supportContentInset,
+              vertical: metrics.supportVerticalPadding,
+            ),
+            child: _buildSupportRow(metrics),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStandardRow({
+    required double fill,
+    required double check,
+    required double titleProgress,
+    required double titleOpacity,
+  }) {
+    final TaskViewMetrics metrics = _metrics;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.showReorderHandle) ...[
+          SizedBox(
+            width: 20,
+            height: metrics.checkboxHitSize,
+            child: const Icon(
+              Icons.drag_indicator,
+              size: 18,
+              color: AppColors.subtitle,
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        SizedBox(
+          width: metrics.checkboxHitSize,
+          height: metrics.checkboxHitSize,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              if (_showConfetti)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _CheckboxConfettiPainter(
+                        progress: _confettiController.value,
+                      ),
+                    ),
+                  ),
+                ),
+              _CompletionCheckbox(
+                fillProgress: fill,
+                checkProgress: check,
+                size: metrics.checkboxSize,
+                accentGradient: widget.task.isAcceptedSupport
+                    ? _acceptedAccentGradient
+                    : null,
+                onTap: widget.showAsCompleted
+                    ? (widget.onRestore != null ? _handleRestoreTap : null)
+                    : _handleCheckboxTap,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: _maybeAcceptedHelpGradient(
+                      child: _AnimatedTitle(
+                        title: widget.task.isAcceptedSupport
+                            ? widget.task.acceptedHelpDisplayTitle
+                            : widget.task.title,
+                        progress: titleProgress,
+                        opacity: titleOpacity,
+                        fontSize: metrics.taskTitleFontSize,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (widget.task.isAcceptedSupport) ...[
+                    const SizedBox(width: AppSpacing.sm),
+                    SizedBox(
+                      width: 36,
+                      height: 18,
+                      child: Center(
+                        child: Icon(
+                          Icons.volunteer_activism_rounded,
+                          size: 18,
+                          color: _acceptedIconColor,
+                        ),
+                      ),
+                    ),
+                  ] else if (!_hideFavorite) ...[
+                    const SizedBox(width: AppSpacing.sm),
+                    _FavoriteStarButton(
+                      isFavorite: widget.task.isFavorite,
+                      onChanged: widget.onFavoriteChanged,
+                    ),
+                  ],
+                ],
+              ),
+              SizedBox(height: metrics.rowAfterTitleGap + 2),
+              Opacity(
+                opacity: _isVisuallyCompleted ? 0.65 : 1,
+                child: widget.task.isAcceptedSupport
+                    ? _buildAcceptedHelpMetadata()
+                    : _buildMetadata(
+                        suppressOverdue: _isVisuallyCompleted,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSupportRow(TaskViewMetrics metrics) {
+    final TaskModel task = widget.task;
+    final String groupLabel =
+        task.supportGroupLabel.isEmpty ? 'Rodzina' : task.supportGroupLabel;
+    final TaskDueDateLabel? dueLabel = TaskDueDateLabel.forDate(task.dueDate);
+    final String dayText = dueLabel?.text ?? 'Dzisiaj';
+    final String timeText = _formatSupportTime(task.dueDate);
+    final String metaLine = '$groupLabel • $dayText • $timeText';
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Pomoc dla:',
+                style: GoogleFonts.poppins(
+                  fontSize: metrics.supportLabelFontSize,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.subtitle,
+                ),
+              ),
+              Text(
+                task.supportForPerson,
+                style: GoogleFonts.poppins(
+                  fontSize: metrics.supportPersonFontSize,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.text,
+                  height: 1.2,
+                ),
+              ),
+              SizedBox(height: metrics.rowAfterTitleGap + 2),
+              Text(
+                task.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: metrics.supportTitleFontSize,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.text,
+                ),
+              ),
+              SizedBox(height: metrics.rowAfterTitleGap),
+              Text(
+                metaLine,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: metrics.supportMetaFontSize,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.subtitle,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        CirclePersonAvatar(
+          personName: task.supportForPerson,
+          animal: CirclePersonAvatar.animalFromKey(task.supportAnimal),
+          size: metrics.avatarSize,
+          enableHero: false,
+          softPurpleStyle: true,
+        ),
+        const SizedBox(width: 4),
+        const Icon(
+          Icons.chevron_right,
+          size: 22,
+          color: AppColors.subtitle,
+        ),
+      ],
+    );
+  }
+
+  BoxDecoration _acceptedRowDecoration(double highlight) {
+    const Border divider = Border(
+      bottom: BorderSide(color: _listDivider, width: 1),
+    );
+    if (!widget.playAcceptHighlight || highlight <= 0.01) {
+      return const BoxDecoration(
+        color: Colors.white,
+        border: divider,
+      );
+    }
+    final LinearGradient source = SupportRequestGradients.forIndex(
+      _acceptedGradientIndex,
+    );
+    return BoxDecoration(
+      gradient: LinearGradient(
+        begin: source.begin,
+        end: source.end,
+        colors: source.colors
+            .map(
+              (Color color) => Color.lerp(
+                Colors.white,
+                color,
+                highlight * 0.72,
+              )!,
+            )
+            .toList(growable: false),
+      ),
+      border: divider,
+    );
+  }
+
+  Widget _maybeAcceptedHelpGradient({required Widget child}) {
+    if (!widget.task.isAcceptedSupport) {
+      return child;
+    }
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (Rect bounds) {
+        final double span = math.min(bounds.width, 220);
+        return _acceptedAccentGradient.createShader(
+          Rect.fromLTWH(0, 0, span, bounds.height),
+        );
+      },
+      child: child,
+    );
+  }
+
+  Widget _buildAcceptedHelpMetadata() {
+    final String groupLabel = widget.task.supportGroupLabel.isEmpty
+        ? 'Rodzina'
+        : widget.task.supportGroupLabel;
+    final TaskDueDateLabel? dueLabel = TaskDueDateLabel.forDate(
+      widget.task.dueDate,
+      suppressOverdue: _isVisuallyCompleted,
+    );
+    final String dayText = dueLabel?.text ?? 'Dzisiaj';
+    final String timeText = _formatSupportTime(widget.task.dueDate);
+    return Text(
+      '$groupLabel • $dayText • $timeText',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: GoogleFonts.poppins(
+        fontSize: 12,
+        height: 1.2,
+        fontWeight: FontWeight.w600,
+        color: _acceptedMetaColor,
+      ),
+    );
+  }
+
+  static String _formatSupportTime(DateTime? dueDate) {
+    if (dueDate == null) {
+      return '17:00';
+    }
+    final String hour = dueDate.hour.toString().padLeft(2, '0');
+    final String minute = dueDate.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
   }
 
   Widget _buildMetadata({required bool suppressOverdue}) {
@@ -391,7 +685,7 @@ class _HomeTaskCardState extends State<HomeTaskCard>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.apps, size: 14, color: _categoryTeal),
+        const Icon(Icons.apps, size: 14, color: AppColors.primary),
         const SizedBox(width: 4),
         Flexible(
           child: Text(
@@ -446,18 +740,22 @@ class _AnimatedTitle extends StatelessWidget {
   final String title;
   final double progress;
   final double opacity;
+  final double fontSize;
+  final FontWeight fontWeight;
 
   const _AnimatedTitle({
     required this.title,
     required this.progress,
     required this.opacity,
+    this.fontSize = 17,
+    this.fontWeight = FontWeight.w600,
   });
 
   @override
   Widget build(BuildContext context) {
     final TextStyle baseStyle = GoogleFonts.poppins(
-      fontSize: 17,
-      fontWeight: FontWeight.w500,
+      fontSize: fontSize,
+      fontWeight: fontWeight,
       color: AppColors.text,
     );
 
@@ -717,39 +1015,47 @@ class _StarSparkle {
 class _CompletionCheckbox extends StatelessWidget {
   final double fillProgress;
   final double checkProgress;
+  final double size;
+  final LinearGradient? accentGradient;
   final VoidCallback? onTap;
 
   const _CompletionCheckbox({
     required this.fillProgress,
     required this.checkProgress,
+    this.size = 26,
+    this.accentGradient,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final double checkT = checkProgress.clamp(0.0, 1.0);
+    final double iconSize = size * 0.62;
 
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: SizedBox(
-        width: 26,
-        height: 26,
+        width: size,
+        height: size,
         child: Stack(
           alignment: Alignment.center,
           children: [
             CustomPaint(
-              size: const Size(26, 26),
-              painter: _CheckboxPainter(fillProgress: fillProgress),
+              size: Size(size, size),
+              painter: _CheckboxPainter(
+                fillProgress: fillProgress,
+                accentGradient: accentGradient,
+              ),
             ),
             // Material checkmark — appears after purple fill.
             Opacity(
               opacity: checkT,
               child: Transform.scale(
                 scale: 0.82 + (checkT * 0.18),
-                child: const Icon(
+                child: Icon(
                   Icons.check_rounded,
-                  size: 16,
+                  size: iconSize,
                   color: Colors.white,
                 ),
               ),
@@ -763,8 +1069,12 @@ class _CompletionCheckbox extends StatelessWidget {
 
 class _CheckboxPainter extends CustomPainter {
   final double fillProgress;
+  final LinearGradient? accentGradient;
 
-  _CheckboxPainter({required this.fillProgress});
+  _CheckboxPainter({
+    required this.fillProgress,
+    this.accentGradient,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -774,28 +1084,43 @@ class _CheckboxPainter extends CustomPainter {
     );
 
     final bool hasFill = fillProgress > 0.01;
+    final Rect shaderRect = Offset.zero & size;
+    final Shader? accentShader = accentGradient?.createShader(shaderRect);
+
     final Paint borderPaint = Paint()
-      ..color = hasFill ? AppColors.primary : Colors.black
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
+    if (accentShader != null) {
+      borderPaint.shader = accentShader;
+    } else {
+      borderPaint.color = hasFill ? AppColors.primary : Colors.black;
+    }
 
     if (!hasFill) {
       canvas.drawRRect(rrect, borderPaint);
       return;
     }
 
-    final Paint fillPaint = Paint()
-      ..color = AppColors.primary.withValues(
+    final Paint fillPaint = Paint()..style = PaintingStyle.fill;
+    if (accentShader != null) {
+      fillPaint
+        ..shader = accentShader
+        ..color = Colors.white.withValues(
+          alpha: fillProgress.clamp(0.0, 1.0),
+        );
+    } else {
+      fillPaint.color = AppColors.primary.withValues(
         alpha: fillProgress.clamp(0.0, 1.0),
-      )
-      ..style = PaintingStyle.fill;
+      );
+    }
     canvas.drawRRect(rrect, fillPaint);
     canvas.drawRRect(rrect, borderPaint);
   }
 
   @override
   bool shouldRepaint(_CheckboxPainter oldDelegate) =>
-      oldDelegate.fillProgress != fillProgress;
+      oldDelegate.fillProgress != fillProgress ||
+      oldDelegate.accentGradient != accentGradient;
 }
 
 class _ConfettiParticle {

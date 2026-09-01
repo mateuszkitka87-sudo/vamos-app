@@ -7,6 +7,7 @@ import 'package:vamos_app/theme/app_radius.dart';
 import 'package:vamos_app/theme/app_shadows.dart';
 import 'package:vamos_app/theme/app_spacing.dart';
 import 'package:vamos_app/theme/app_text_styles.dart';
+import 'package:vamos_app/utils/support_request_actions.dart';
 import 'package:vamos_app/utils/task_option_pickers.dart';
 
 class TaskDetailScreen extends StatefulWidget {
@@ -48,6 +49,24 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   static const Color _couponLime = Color(0xFFD4F56E);
 
+  bool get _isGroceries => widget.task.isGroceriesTask;
+
+  String get _subtasksSectionTitle =>
+      _isGroceries ? 'Lista zakupów' : 'Podzadania';
+
+  String _subtasksProgressLabel(int completed, int total) {
+    if (_isGroceries) {
+      return '$completed / $total produktów ukończonych';
+    }
+    return '$completed / $total podzadań ukończonych';
+  }
+
+  String get _addSubtaskLabel =>
+      _isGroceries ? '+ Dodaj produkt' : '+ Dodaj podzadanie';
+
+  String get _subtaskHint =>
+      _isGroceries ? 'Wpisz produkt' : 'Wpisz podzadanie';
+
   @override
   void initState() {
     super.initState();
@@ -64,7 +83,27 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     reminderUnit = 'Min';
     repeatType = 'Brak';
     repeatCount = 1;
-    person = null;
+    if (widget.task.isSupportRequest) {
+      final String relationship = widget.task.supportForPerson.trim();
+      final String fullName = widget.task.supportPersonDisplayName.trim();
+      if (fullName.isNotEmpty && relationship.isNotEmpty) {
+        person = '$relationship · $fullName';
+      } else if (relationship.isNotEmpty) {
+        person = relationship;
+      } else if (fullName.isNotEmpty) {
+        person = fullName;
+      } else {
+        person = null;
+      }
+      if (widget.task.dueDate != null) {
+        selectedTime = TimeOfDay(
+          hour: widget.task.dueDate!.hour,
+          minute: widget.task.dueDate!.minute,
+        );
+      }
+    } else {
+      person = null;
+    }
     notes = '';
     couponName = 'Vamos Fresh';
     couponDetails = '−20% na usługę sprzątania';
@@ -433,6 +472,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       _buildHeader(),
                       const SizedBox(height: AppSpacing.xl),
                       _buildTaskTitle(),
+                      if (widget.task.isAcceptedSupport) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        _buildAcceptedHelpBadge(),
+                      ],
                       const SizedBox(height: AppSpacing.xxxl),
                       _buildSubtasksCard(
                         progress,
@@ -465,7 +508,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ignoring: _isAddingSubtask,
                       child: _isAddingSubtask
                           ? const SizedBox(width: double.infinity)
-                          : _buildSaveButton(),
+                          : widget.task.isAvailableSupport
+                              ? _buildSupportAcceptButton()
+                              : _buildSaveButton(),
                     ),
                   ),
                 ),
@@ -539,7 +584,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       child: SizedBox(
         width: double.infinity,
         child: Text(
-          widget.task.title,
+          widget.task.isAcceptedSupport
+              ? widget.task.acceptedHelpDisplayTitle
+              : widget.task.title,
           softWrap: true,
           style: AppTextStyles.title.copyWith(
             fontSize: 28,
@@ -548,6 +595,26 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildAcceptedHelpBadge() {
+    return Row(
+      children: [
+        const Icon(
+          Icons.volunteer_activism_rounded,
+          size: 18,
+          color: AppColors.primary,
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Text(
+          'Zadanie z Pomocy',
+          style: AppTextStyles.subtitle.copyWith(
+            color: AppColors.primary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
     );
   }
 
@@ -607,7 +674,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             children: [
               Flexible(
                 child: Text(
-                  'Podzadania',
+                  _subtasksSectionTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.cardTitle.copyWith(
@@ -618,7 +685,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               const SizedBox(width: AppSpacing.sm),
               Flexible(
                 child: Text(
-                  '$completedCount / $totalSubtasks podzadań ukończonych',
+                  _subtasksProgressLabel(completedCount, totalSubtasks),
                   textAlign: TextAlign.end,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -747,7 +814,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                 disabledBorder: InputBorder.none,
                                 errorBorder: InputBorder.none,
                                 focusedErrorBorder: InputBorder.none,
-                                hintText: 'Wpisz podzadanie',
+                                hintText: _subtaskHint,
                                 hintStyle: AppTextStyles.subtitle,
                               ),
                               onSubmitted: (_) {
@@ -771,7 +838,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               child: GestureDetector(
                 onTap: _startAddingSubtask,
                 child: Text(
-                  '+ Dodaj podzadanie',
+                  _addSubtaskLabel,
                   style: AppTextStyles.body.copyWith(
                     color: AppColors.primary,
                     fontWeight: FontWeight.w500,
@@ -1204,6 +1271,85 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildSupportAcceptButton() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xxxl,
+        AppSpacing.md,
+        AppSpacing.xxxl,
+        AppSpacing.xl,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GestureDetector(
+            onTap: _acceptSupportTask,
+            child: Container(
+              width: double.infinity,
+              height: AppSpacing.actionCardHeight,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppColors.primary.withValues(alpha: 0.94),
+                    AppColors.primaryDark.withValues(alpha: 0.98),
+                  ],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                ),
+                borderRadius: BorderRadius.circular(AppRadius.button),
+                boxShadow: AppShadows.sm,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.check_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Akceptuj zadanie',
+                    style: AppTextStyles.button,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextButton(
+            onPressed: () => Navigator.pop(context, _buildUpdatedTask()),
+            child: Text(
+              'Zapisz zmiany',
+              style: AppTextStyles.subtitle.copyWith(
+                color: AppColors.magenta,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _acceptSupportTask() {
+    final bool ok = acceptSupportRequest(widget.task.supportRequestId);
+    if (!ok || !mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Zadanie zostało przyjęte'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(milliseconds: 1600),
+      ),
+    );
+    Navigator.pop(
+      context,
+      _buildUpdatedTask().copyWith(supportAccepted: true),
     );
   }
 

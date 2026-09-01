@@ -10,6 +10,13 @@ class TaskAttachment {
   });
 }
 
+/// Who a personal task is assigned to (Home filters).
+enum TaskAssignment {
+  none,
+  toMe,
+  toOthers,
+}
+
 class TaskModel {
   static const int maxTitleLength = 200;
 
@@ -30,6 +37,42 @@ class TaskModel {
   /// When the task was marked completed. Null while active.
   final DateTime? completedAt;
 
+  /// Circle support request shown in the Home list (UI only).
+  final bool isSupportRequest;
+
+  /// Links a support card to [HelpRequestStore] (UI only).
+  final String? supportRequestId;
+
+  /// Stable person id for Dobro / Circle reference (UI only).
+  final String? supportPersonId;
+
+  /// Person who needs help, e.g. "Tata".
+  final String supportForPerson;
+
+  /// Full person name when known, e.g. "Jan Kowalski".
+  final String supportPersonDisplayName;
+
+  /// Animal key: rabbit, fox, owl, bear, cat, turtle.
+  final String supportAnimal;
+
+  /// Recipient group label, e.g. "Rodzina".
+  final String supportGroupLabel;
+
+  /// True after the user accepts a support offer (becomes a personal task).
+  final bool supportAccepted;
+
+  /// Palette index inherited from the Support Request. `-1` means unset.
+  final int supportGradientIndex;
+
+  /// Home assignment: to me, to others, or unassigned.
+  final TaskAssignment assignment;
+
+  /// When the task was created. Used by Home newest/oldest sort.
+  final DateTime createdAt;
+
+  /// Circle preset kind, e.g. `groceries` for shopping-list tasks.
+  final String? circlePresetKind;
+
   TaskModel({
     Object? identity,
     required this.title,
@@ -41,11 +84,60 @@ class TaskModel {
     this.completedSubtaskCount = 0,
     this.completed = false,
     this.completedAt,
-  }) : identity = identity ?? Object();
+    this.isSupportRequest = false,
+    this.supportRequestId,
+    this.supportPersonId,
+    this.supportForPerson = '',
+    this.supportPersonDisplayName = '',
+    this.supportAnimal = 'rabbit',
+    this.supportGroupLabel = '',
+    this.supportAccepted = false,
+    this.supportGradientIndex = -1,
+    this.assignment = TaskAssignment.none,
+    DateTime? createdAt,
+    this.circlePresetKind,
+  })  : identity = identity ?? Object(),
+        createdAt = createdAt ?? DateTime.now();
+
+  /// Offer still waiting in the Pomoc carousel.
+  bool get isAvailableSupport => isSupportRequest && !supportAccepted;
+
+  /// Accepted help shown in Moje zadania.
+  bool get isAcceptedSupport => isSupportRequest && supportAccepted;
+
+  /// Assigned to the current user by someone else (includes accepted Pomoc).
+  bool get isAssignedToMe =>
+      assignment == TaskAssignment.toMe || isAcceptedSupport;
+
+  /// Assigned by the current user to someone else.
+  bool get isAssignedToOthers => assignment == TaskAssignment.toOthers;
+
+  /// Stable key for remembering manual Home order.
+  String get orderKey {
+    if (identity is String) {
+      return identity as String;
+    }
+    final String? supportId = supportRequestId;
+    if (supportId != null && supportId.isNotEmpty) {
+      return 'support_$supportId';
+    }
+    return 'anon_${identity.hashCode}';
+  }
+
+  String get acceptedHelpDisplayTitle {
+    final String person = supportForPerson.trim();
+    if (person.isEmpty) {
+      return title;
+    }
+    return '$title dla $person';
+  }
 
   int get totalSubtaskCount => subtasks.length;
 
   bool get hasSubtasks => totalSubtaskCount > 0;
+
+  bool get isGroceriesTask =>
+      circlePresetKind == 'groceries' || title.trim() == 'Zakupy spożywcze';
 
   int get safeCompletedSubtaskCount {
     if (completedSubtaskCount < 0) {
@@ -70,6 +162,18 @@ class TaskModel {
     bool? completed,
     DateTime? completedAt,
     bool clearCompletedAt = false,
+    bool? isSupportRequest,
+    String? supportRequestId,
+    String? supportPersonId,
+    String? supportForPerson,
+    String? supportPersonDisplayName,
+    String? supportAnimal,
+    String? supportGroupLabel,
+    bool? supportAccepted,
+    int? supportGradientIndex,
+    TaskAssignment? assignment,
+    DateTime? createdAt,
+    String? circlePresetKind,
   }) {
     return TaskModel(
       identity: identity,
@@ -85,6 +189,20 @@ class TaskModel {
       completedAt: clearCompletedAt
           ? null
           : (completedAt ?? this.completedAt),
+      isSupportRequest: isSupportRequest ?? this.isSupportRequest,
+      supportRequestId: supportRequestId ?? this.supportRequestId,
+      supportPersonId: supportPersonId ?? this.supportPersonId,
+      supportForPerson: supportForPerson ?? this.supportForPerson,
+      supportPersonDisplayName:
+          supportPersonDisplayName ?? this.supportPersonDisplayName,
+      supportAnimal: supportAnimal ?? this.supportAnimal,
+      supportGroupLabel: supportGroupLabel ?? this.supportGroupLabel,
+      supportAccepted: supportAccepted ?? this.supportAccepted,
+      supportGradientIndex:
+          supportGradientIndex ?? this.supportGradientIndex,
+      assignment: assignment ?? this.assignment,
+      createdAt: createdAt ?? this.createdAt,
+      circlePresetKind: circlePresetKind ?? this.circlePresetKind,
     );
   }
 
